@@ -41,7 +41,7 @@ interface Preset {
 }
 
 const PRESETS: Preset[] = [
-  { id: "balanced", label: "Equilibrado", producerMs: 1000, consumerMs: 1000 },
+  { id: "steady", label: "Fluxo contínuo", producerMs: 800, consumerMs: 1000 },
   {
     id: "fast-producer",
     label: "Produtor rápido",
@@ -55,6 +55,9 @@ const PRESETS: Preset[] = [
     consumerMs: 500,
   },
 ];
+
+const DEFAULT_PRODUCER_MS = 800;
+const DEFAULT_CONSUMER_MS = 1000;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -212,8 +215,8 @@ const StandaloneDemo = () => {
     createInitialState,
   );
   const [running, setRunning] = useState(true);
-  const [producerMs, setProducerMs] = useState(1000);
-  const [consumerMs, setConsumerMs] = useState(1000);
+  const [producerMs, setProducerMs] = useState(DEFAULT_PRODUCER_MS);
+  const [consumerMs, setConsumerMs] = useState(DEFAULT_CONSUMER_MS);
 
   useEffect(() => {
     if (!running) return;
@@ -223,8 +226,20 @@ const StandaloneDemo = () => {
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => dispatch({ type: "CONSUME" }), consumerMs);
-    return () => clearInterval(id);
+    // O consumidor começa meio período defasado do produtor para que o item
+    // fique visível no buffer antes de ser consumido, mesmo com ritmos iguais.
+    let intervalId: ReturnType<typeof setInterval> | undefined;
+    const timeoutId = setTimeout(() => {
+      dispatch({ type: "CONSUME" });
+      intervalId = setInterval(
+        () => dispatch({ type: "CONSUME" }),
+        consumerMs,
+      );
+    }, Math.round(consumerMs / 2));
+    return () => {
+      clearTimeout(timeoutId);
+      if (intervalId !== undefined) clearInterval(intervalId);
+    };
   }, [running, consumerMs]);
 
   const occupancy =
