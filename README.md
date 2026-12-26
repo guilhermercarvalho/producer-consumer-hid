@@ -44,8 +44,9 @@ make run-web
 make demo   # demo didática em terminal (threads/semáforos) em api/.../core.py
 ```
 
-A demo standalone é a página `/demo/` do frontend (simulação local com buffer de 15
-posições, sem backend).
+A demo standalone é a página `/demo/` do frontend: simulação local sem backend, com
+buffer configurável (15 por padrão), controles de ritmo, pausa, reset e itens
+identificados na fila (FIFO), incluindo descarte por overflow.
 
 ## Docker
 

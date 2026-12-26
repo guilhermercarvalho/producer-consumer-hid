@@ -1,171 +1,476 @@
-import { useReducer, useEffect, useRef } from "react";
-import { Activity, Package, Box, AlertCircle } from "lucide-react";
+import { useEffect, useReducer, useState } from "react";
+import {
+  Activity,
+  AlertCircle,
+  Box,
+  Package,
+  Pause,
+  Play,
+  RotateCcw,
+} from "lucide-react";
 
 // Simulador standalone: roda inteiramente no navegador, sem API.
-const BUFFER_SIZE = 15;
+const MIN_DELAY_MS = 100;
+const MAX_DELAY_MS = 5000;
+const MIN_CAPACITY = 1;
+const MAX_CAPACITY = 50;
+const DEFAULT_CAPACITY = 15;
 
 interface State {
-  buffer: string[];
+  capacity: number;
+  buffer: number[];
   produced: number;
   consumed: number;
   lost: number;
+  lastProduced: number | null;
+  lastConsumed: number | null;
+  nextId: number;
 }
 
 type Action =
-  | { type: "PRODUCE"; payload: { itemId: number } }
-  | { type: "CONSUME" };
+  | { type: "PRODUCE" }
+  | { type: "CONSUME" }
+  | { type: "SET_CAPACITY"; capacity: number }
+  | { type: "RESET"; capacity: number };
 
-const initialState: State = {
+interface Preset {
+  id: string;
+  label: string;
+  producerMs: number;
+  consumerMs: number;
+}
+
+const PRESETS: Preset[] = [
+  { id: "balanced", label: "Equilibrado", producerMs: 1000, consumerMs: 1000 },
+  {
+    id: "fast-producer",
+    label: "Produtor rápido",
+    producerMs: 500,
+    consumerMs: 1500,
+  },
+  {
+    id: "fast-consumer",
+    label: "Consumidor rápido",
+    producerMs: 1500,
+    consumerMs: 500,
+  },
+];
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
+const createInitialState = (capacity = DEFAULT_CAPACITY): State => ({
+  capacity,
   buffer: [],
   produced: 0,
   consumed: 0,
   lost: 0,
-};
+  lastProduced: null,
+  lastConsumed: null,
+  nextId: 1,
+});
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "PRODUCE": {
-      const newProduced = state.produced + 1;
-      if (state.buffer.length < BUFFER_SIZE) {
+      const item = state.nextId;
+      if (state.buffer.length < state.capacity) {
         return {
           ...state,
-          buffer: [...state.buffer, `Item ${action.payload.itemId}`],
-          produced: newProduced,
+          buffer: [...state.buffer, item],
+          produced: state.produced + 1,
+          lastProduced: item,
+          nextId: item + 1,
         };
       }
-      return { ...state, produced: newProduced, lost: state.lost + 1 };
+      // Buffer cheio: o item é descartado (overflow).
+      return {
+        ...state,
+        produced: state.produced + 1,
+        lost: state.lost + 1,
+        nextId: item + 1,
+      };
     }
     case "CONSUME": {
       if (state.buffer.length === 0) return state;
+      const [item, ...rest] = state.buffer;
       return {
         ...state,
-        buffer: state.buffer.slice(1),
+        buffer: rest,
         consumed: state.consumed + 1,
+        lastConsumed: item,
       };
     }
+    case "SET_CAPACITY": {
+      const capacity = clamp(action.capacity, MIN_CAPACITY, MAX_CAPACITY);
+      if (capacity >= state.buffer.length) {
+        return { ...state, capacity };
+      }
+      // Reduziu a capacidade: os itens excedentes saem do buffer.
+      const dropped = state.buffer.length - capacity;
+      return {
+        ...state,
+        capacity,
+        buffer: state.buffer.slice(0, capacity),
+        lost: state.lost + dropped,
+      };
+    }
+    case "RESET":
+      return createInitialState(
+        clamp(action.capacity, MIN_CAPACITY, MAX_CAPACITY),
+      );
     default:
       return state;
   }
 }
 
-const StandaloneDemo = () => {
-  const [state, dispatch] = useReducer(reducer, initialState);
-  const nextId = useRef(1);
+interface NumberFieldProps {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  suffix?: string;
+  onChange: (value: number) => void;
+}
+
+const NumberField = ({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  suffix,
+  onChange,
+}: NumberFieldProps) => {
+  // Texto local para permitir digitar sem o clamp "pular" a cada tecla.
+  const [text, setText] = useState(String(value));
 
   useEffect(() => {
-    const producerInterval = setInterval(() => {
-      dispatch({ type: "PRODUCE", payload: { itemId: nextId.current++ } });
-    }, 1000);
+    setText(String(value));
+  }, [value]);
 
-    const consumerInterval = setInterval(() => {
-      dispatch({ type: "CONSUME" });
-    }, 1500);
+  const handleChange = (raw: string) => {
+    setText(raw);
+    const parsed = Number(raw);
+    if (
+      raw.trim() !== "" &&
+      Number.isFinite(parsed) &&
+      parsed >= min &&
+      parsed <= max
+    ) {
+      onChange(parsed);
+    }
+  };
 
-    return () => {
-      clearInterval(producerInterval);
-      clearInterval(consumerInterval);
-    };
-  }, []);
-
-  const bufferPercentage = (state.buffer.length / BUFFER_SIZE) * 100;
-  const bufferColorClass =
-    bufferPercentage >= 80
-      ? "bg-red-200"
-      : bufferPercentage >= 50
-        ? "bg-yellow-200"
-        : "bg-green-200";
+  const handleBlur = () => {
+    const parsed = Number(text);
+    const next =
+      text.trim() !== "" && Number.isFinite(parsed)
+        ? clamp(parsed, min, max)
+        : value;
+    setText(String(next));
+    if (next !== value) onChange(next);
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4 flex items-center justify-center gap-2">
+    <div className="space-y-1">
+      <label
+        htmlFor={id}
+        className="block text-sm font-medium text-gray-700"
+      >
+        {label}
+      </label>
+      <div className="relative rounded-md shadow-sm">
+        <input
+          id={id}
+          type="number"
+          value={text}
+          min={min}
+          max={max}
+          step={step}
+          onChange={(e) => handleChange(e.target.value)}
+          onBlur={handleBlur}
+          className="block w-full rounded-md border border-gray-300 pl-3 pr-10 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        {suffix && (
+          <span className="absolute inset-y-0 right-0 pr-3 flex items-center text-sm text-gray-500 pointer-events-none">
+            {suffix}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const StandaloneDemo = () => {
+  const [state, dispatch] = useReducer(
+    reducer,
+    DEFAULT_CAPACITY,
+    createInitialState,
+  );
+  const [running, setRunning] = useState(true);
+  const [producerMs, setProducerMs] = useState(1000);
+  const [consumerMs, setConsumerMs] = useState(1000);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => dispatch({ type: "PRODUCE" }), producerMs);
+    return () => clearInterval(id);
+  }, [running, producerMs]);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => dispatch({ type: "CONSUME" }), consumerMs);
+    return () => clearInterval(id);
+  }, [running, consumerMs]);
+
+  const occupancy =
+    state.capacity > 0 ? (state.buffer.length / state.capacity) * 100 : 0;
+  const occupancyClass =
+    occupancy >= 80
+      ? "bg-red-500"
+      : occupancy >= 50
+        ? "bg-yellow-500"
+        : "bg-green-500";
+
+  const producerFaster = producerMs < consumerMs;
+  const consumerFaster = consumerMs < producerMs;
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-10 px-4">
+      <div className="max-w-5xl mx-auto">
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2 flex items-center justify-center gap-2">
             <Activity className="h-8 w-8 text-blue-600" />
             Simulador Produtor–Consumidor
           </h1>
           <p className="text-gray-600">
-            Demo standalone (sem backend): produção de 1 item/s e consumo de 1
-            item a cada 1,5 s
+            Demo standalone (sem backend): simulação local com buffer limitado e
+            descarte por overflow
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-8">
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <Package className="h-6 w-6 text-blue-600" />
-              <h2 className="text-xl font-semibold">Buffer Queue</h2>
+        {/* Controles */}
+        <section className="bg-white rounded-xl shadow-lg p-6 mb-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <NumberField
+              id="demo-producer-ms"
+              label="Delay do produtor (ms)"
+              value={producerMs}
+              min={MIN_DELAY_MS}
+              max={MAX_DELAY_MS}
+              step={100}
+              suffix="ms"
+              onChange={setProducerMs}
+            />
+            <NumberField
+              id="demo-consumer-ms"
+              label="Delay do consumidor (ms)"
+              value={consumerMs}
+              min={MIN_DELAY_MS}
+              max={MAX_DELAY_MS}
+              step={100}
+              suffix="ms"
+              onChange={setConsumerMs}
+            />
+            <NumberField
+              id="demo-capacity"
+              label="Capacidade do buffer"
+              value={state.capacity}
+              min={MIN_CAPACITY}
+              max={MAX_CAPACITY}
+              step={1}
+              onChange={(capacity) =>
+                dispatch({ type: "SET_CAPACITY", capacity })
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {PRESETS.map((preset) => {
+              const active =
+                preset.producerMs === producerMs &&
+                preset.consumerMs === consumerMs;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setProducerMs(preset.producerMs);
+                    setConsumerMs(preset.consumerMs);
+                  }}
+                  className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${
+                    active
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+
+            <div className="flex-1" />
+
+            <button
+              type="button"
+              onClick={() => setRunning((value) => !value)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium bg-blue-600 text-white hover:bg-blue-700"
+            >
+              {running ? (
+                <Pause className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Play className="h-4 w-4" aria-hidden="true" />
+              )}
+              {running ? "Pausar" : "Retomar"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: "RESET", capacity: state.capacity })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Reiniciar
+            </button>
+          </div>
+        </section>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          {/* Buffer */}
+          <section className="md:col-span-2 bg-white rounded-xl shadow-lg p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Package className="h-6 w-6 text-blue-600" />
+                <h2 className="text-xl font-semibold">Buffer (FIFO)</h2>
+              </div>
+              <span className="text-sm text-gray-600">
+                {state.buffer.length} / {state.capacity} itens
+              </span>
             </div>
 
-            <div
-              className={`rounded-lg p-4 mb-4 transition-colors duration-300 ${bufferColorClass}`}
-            >
+            {/* Barra de ocupação */}
+            <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden mb-4">
+              <div
+                className={`h-3 rounded-full transition-all duration-300 ${occupancyClass}`}
+                style={{ width: `${occupancy}%` }}
+              />
+            </div>
+
+            <div className="rounded-lg p-3 bg-gray-50 border border-gray-200 mb-4">
               <div className="grid grid-cols-5 gap-2">
-                {[...Array(BUFFER_SIZE)].map((_, index) => (
-                  <div
-                    key={index}
-                    className={`aspect-square rounded-lg flex items-center justify-center text-sm
-                      ${state.buffer[index] ? "bg-white shadow-sm" : "bg-gray-100 border-2 border-dashed border-gray-300"}`}
-                  >
-                    {state.buffer[index] ? (
-                      <Box className="h-5 w-5 text-blue-600" />
-                    ) : null}
-                  </div>
-                ))}
+                {Array.from({ length: state.capacity }).map((_, index) => {
+                  const item = state.buffer[index];
+                  return (
+                    <div
+                      key={index}
+                      className={`aspect-square rounded-lg flex items-center justify-center text-sm transition-colors ${
+                        item !== undefined
+                          ? "bg-blue-50 border border-blue-300 text-blue-700 shadow-sm"
+                          : "bg-gray-100 border-2 border-dashed border-gray-300"
+                      }`}
+                    >
+                      {item !== undefined ? (
+                        <span className="font-semibold">#{item}</span>
+                      ) : (
+                        <Box
+                          className="h-4 w-4 text-gray-300"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex justify-between items-center text-sm text-gray-600">
-              <span>Capacidade do buffer:</span>
-              <span className="font-medium">
-                {state.buffer.length} / {BUFFER_SIZE}
-              </span>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="p-3 rounded-lg bg-green-50 text-green-800">
+                <div className="text-xs uppercase tracking-wide text-green-600 mb-0.5">
+                  Último produzido
+                </div>
+                <div className="text-lg font-semibold">
+                  {state.lastProduced !== null
+                    ? `#${state.lastProduced}`
+                    : "—"}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-blue-50 text-blue-800">
+                <div className="text-xs uppercase tracking-wide text-blue-600 mb-0.5">
+                  Último consumido
+                </div>
+                <div className="text-lg font-semibold">
+                  {state.lastConsumed !== null
+                    ? `#${state.lastConsumed}`
+                    : "—"}
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className="bg-white rounded-xl shadow-lg p-6">
+          {/* Estatísticas */}
+          <section className="bg-white rounded-xl shadow-lg p-6">
             <div className="flex items-center gap-2 mb-6">
               <AlertCircle className="h-6 w-6 text-blue-600" />
               <h2 className="text-xl font-semibold">Estatísticas</h2>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
                 <span className="text-green-700">Produzidos</span>
                 <span className="text-lg font-semibold text-green-700">
                   {state.produced}
                 </span>
               </div>
-
               <div className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
                 <span className="text-blue-700">Consumidos</span>
                 <span className="text-lg font-semibold text-blue-700">
                   {state.consumed}
                 </span>
               </div>
-
               <div className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
-                <span className="text-red-700">Perdidos</span>
+                <span className="text-red-700">Perdidos (overflow)</span>
                 <span className="text-lg font-semibold text-red-700">
                   {state.lost}
                 </span>
               </div>
+              <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                <span className="text-gray-700">Ocupação</span>
+                <span className="text-lg font-semibold text-gray-700">
+                  {Math.round(occupancy)}%
+                </span>
+              </div>
             </div>
-          </div>
+          </section>
         </div>
 
-        <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
-          <h3 className="text-lg font-semibold mb-4">Status do sistema</h3>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-green-500"></div>
-              <span>Produtor: 1 item/segundo</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-              <span>Consumidor: 1 item/1,5 segundo</span>
-            </div>
+        {/* Status do sistema */}
+        <section className="mt-6 bg-white rounded-xl shadow-lg p-6">
+          <h3 className="text-lg font-semibold mb-3">Status do sistema</h3>
+          <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm text-gray-600">
+            <span className="inline-flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-green-500" />
+              Produtor: 1 item a cada {producerMs} ms
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-blue-500" />
+              Consumidor: 1 item a cada {consumerMs} ms
+            </span>
+            <span className="font-medium text-gray-700">
+              {producerFaster &&
+                "Produtor mais rápido: o buffer tende a encher e o excedente é perdido."}
+              {consumerFaster &&
+                "Consumidor mais rápido: o buffer tende a esvaziar e o consumidor aguarda."}
+              {!producerFaster &&
+                !consumerFaster &&
+                "Ritmos iguais: o buffer permanece estável."}
+            </span>
           </div>
-        </div>
+        </section>
 
         <div className="mt-8 text-center">
           <a
