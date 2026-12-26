@@ -9,6 +9,9 @@ import ProcessCard from './components/Process/ProcessCard';
 import Nav from './components/Nav';
 import ProcessModal from './components/Process/ProcessModal';
 import Footer from './components/Footer';
+import ProblemIntro from './components/Didactic/ProblemIntro';
+import ConceptsGrid from './components/Didactic/ConceptsGrid';
+import ImplementationNotes from './components/Didactic/ImplementationNotes';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -43,7 +46,7 @@ function App() {
     const [processes, setProcesses] = useState<ProcessStatus[]>([]);
     const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
     const [config, setConfig] = useState<ProcessConfig>({
-        producerDelayInMilisecconds: 1000,
+        producerDelayInMilisecconds: 500,
         consumerDelayInMilisecconds: 1000,
         bufferType: 'queue'
     });
@@ -160,19 +163,22 @@ function App() {
     const presetConfigs = [
         {
             id: 'balanced',
-            name: 'Eficiente (Equilibrado)',
+            name: 'Equilibrado (Queue)',
+            description: 'Ritmos iguais: o fluxo é contínuo e o buffer fica quase sempre vazio.',
             icon: <Zap className="h-4 w-4 text-green-600" />,
             config: { producerDelayInMilisecconds: 1000, consumerDelayInMilisecconds: 1000, bufferType: 'queue' as const }
         },
         {
             id: 'fast-producer',
-            name: 'Ineficiente (Produtor Rápido)',
+            name: 'Produtor rápido (Queue)',
+            description: 'Produtor mais rápido: o buffer tende a encher e o excedente é descartado.',
             icon: <Turtle className="h-4 w-4 text-yellow-600" />,
             config: { producerDelayInMilisecconds: 500, consumerDelayInMilisecconds: 1500, bufferType: 'queue' as const }
         },
         {
-            id: 'slow-consumer',
-            name: 'Ineficiente (Consumidor Lento)',
+            id: 'fast-consumer',
+            name: 'Consumidor rápido (Redis)',
+            description: 'Consumidor mais rápido: o buffer tende a esvaziar e o consumidor aguarda.',
             icon: <Snail className="h-4 w-4 text-orange-600" />,
             config: { producerDelayInMilisecconds: 1500, consumerDelayInMilisecconds: 500, bufferType: 'redis' as const }
         }
@@ -190,6 +196,10 @@ function App() {
                         {error}
                     </div>
                 )}
+
+                <div className="mb-8">
+                    <ProblemIntro />
+                </div>
 
                 <section className="grid md:grid-cols-2 md:flex-row-reverse gap-6 mb-8">
                     <form
@@ -233,6 +243,10 @@ function App() {
                                     onChange={v => setConfig(prev => ({ ...prev, bufferType: v }))}
                                 />
 
+                                <p className="text-xs text-gray-500">
+                                    Dica: delay do produtor menor que o do consumidor enche o buffer; o contrário esvazia. Os delays valem por item.
+                                </p>
+
                                 <button
                                     type="submit"
                                     disabled={!isValidConfig || isStarting}
@@ -262,6 +276,7 @@ function App() {
                                 <li key={preset.id}>
                                     <PresetButton
                                         name={preset.name}
+                                        description={preset.description}
                                         icon={preset.icon}
                                         producerDelayInMilisecconds={preset.config.producerDelayInMilisecconds}
                                         consumerDelayInMilisecconds={preset.config.consumerDelayInMilisecconds}
@@ -301,6 +316,11 @@ function App() {
                         </ul>
                     )}
                 </section>
+
+                <div className="mt-10 space-y-8">
+                    <ImplementationNotes />
+                    <ConceptsGrid />
+                </div>
 
                 <ProcessModal
                     selectedProcess={selectedProcess}

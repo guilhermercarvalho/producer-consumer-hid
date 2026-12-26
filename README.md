@@ -45,8 +45,14 @@ make demo   # demo didática em terminal (threads/semáforos) em api/.../core.py
 ```
 
 A demo standalone é a página `/demo/` do frontend: simulação local sem backend, com
-buffer configurável (15 por padrão), controles de ritmo, pausa, reset e itens
-identificados na fila (FIFO), incluindo descarte por overflow.
+buffer configurável (15 por padrão), controles de ritmo, pausa, reset, modo manual
+passo a passo, registro de eventos e itens identificados na fila (FIFO), incluindo
+descarte por overflow. A página traz ainda a explicação do problema clássico e um
+glossário de conceitos (condição de corrida, mutex, semáforos, deadlock, latência…).
+
+O app integrado também inclui a explicação do problema, um bloco de "como esta
+aplicação implementa" (processos, buffers, métricas), presets comentados e uma
+explicação ao vivo por processo no modal (ritmo, regime do buffer e latência).
 
 ## Docker
 

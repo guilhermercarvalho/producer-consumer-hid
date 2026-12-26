@@ -1,6 +1,7 @@
 import { ProcessType } from "../../App";
 import BufferVisualization from "../Buffer/BufferVisualization";
 import ProcessMetrics from "./ProcessMetrics";
+import ProcessExplanation from "../Didactic/ProcessExplanation";
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -71,6 +72,14 @@ const ProcessModal = ({ selectedProcess, onClose }: ProcessModalProps) => {
                             latency={selectedProcess.metrics.latency}
                         />
                     </section>
+
+                    <ProcessExplanation
+                        producerDelayMs={selectedProcess.config.producerDelayInMilisecconds}
+                        consumerDelayMs={selectedProcess.config.consumerDelayInMilisecconds}
+                        bufferSize={selectedProcess.metrics.bufferSize}
+                        capacity={selectedProcess.capacity}
+                        latency={selectedProcess.metrics.latency}
+                    />
                 </div>
             </div>
         </div>

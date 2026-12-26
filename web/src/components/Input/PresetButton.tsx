@@ -2,14 +2,16 @@ import { ReactNode } from "react";
 
 interface PresetButtonProps {
     name: string;
-    icon: ReactNode,
+    description?: string;
+    icon: ReactNode;
     producerDelayInMilisecconds: number;
     consumerDelayInMilisecconds: number;
     onClick: () => void;
 }
 
-const PresetButton = ({ name, icon, producerDelayInMilisecconds, consumerDelayInMilisecconds, onClick }: PresetButtonProps) => (
+const PresetButton = ({ name, description, icon, producerDelayInMilisecconds, consumerDelayInMilisecconds, onClick }: PresetButtonProps) => (
     <button
+        type="button"
         onClick={onClick}
         className="w-full p-4 text-left border rounded-lg transition-all
                  hover:bg-orange-50 hover:border-orange-200
@@ -22,9 +24,9 @@ const PresetButton = ({ name, icon, producerDelayInMilisecconds, consumerDelayIn
             {icon}
             <span className="font-medium text-gray-900">{name}</span>
         </div>
-        <div className="font-medium text-gray-900 mb-1">
-            {name}
-        </div>
+        {description && (
+            <p className="text-xs text-gray-500 mb-2">{description}</p>
+        )}
         <div className="text-sm text-gray-600">
             <span className="inline-block min-w-[70px]">Prod: {producerDelayInMilisecconds}ms</span>
             <span className="mx-2">|</span>
