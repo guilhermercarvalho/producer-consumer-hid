@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+
+    volumes:
+      - ..:/workspaces:cached
+
+    environment:
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:5173
+
+    # Mantém o container vivo para o VS Code conectar
+    command: sleep infinity
+
+  redis:
+    image: redis:6.2-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+
+volumes:
+  redis-data:

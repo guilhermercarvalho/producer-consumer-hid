@@ -1,0 +1,13 @@
+# requirements/dev.txt
+-r prod.txt
+pytest
+pytest-xdist
+pytest-cov
+pytest-watch
+pytest-flask
+pytest-mock
+fakeredis
+black
+flake8
+mypy
+isort

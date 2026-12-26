@@ -1,0 +1,36 @@
+{
+    "name": "Producer-Consumer (API + Web)",
+    "dockerComposeFile": "docker-compose.yml",
+    "service": "app",
+    "runServices": [
+        "app",
+        "redis"
+    ],
+    "workspaceFolder": "/workspaces",
+    "forwardPorts": [5000, 5173],
+    "postCreateCommand": "pip install -r api/requirements/dev.txt && (cd web && npm ci)",
+    "features": {
+        "ghcr.io/devcontainers/features/python:1": {
+            "version": "os-provided"
+        },
+        "ghcr.io/devcontainers/features/node:1": {
+            "version": "22"
+        }
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.debugpy",
+                "ms-python.vscode-pylance",
+                "ms-python.black-formatter",
+                "ms-python.autopep8",
+                "dbaeumer.vscode-eslint",
+                "bradlc.vscode-tailwindcss",
+                "streetsidesoftware.code-spell-checker",
+                "streetsidesoftware.code-spell-checker-portuguese-brazilian",
+                "github.vscode-github-actions"
+            ]
+        }
+    }
+}
